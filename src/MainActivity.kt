@@ -2,6 +2,7 @@ package io.github.xynelio.steady
 
 import android.app.*
 import android.content.*
+import android.content.pm.ApplicationInfo
 import android.content.res.ColorStateList
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -62,6 +63,33 @@ class MainActivity : Activity() {
     private fun appTitle(pkg: String) = runCatching {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
     }.getOrDefault(pkg)
+    private fun xiaomiSetup(configured: Boolean) {
+        val security = "com.miui.securitycenter"
+        val info = try {
+            packageManager.getApplicationInfo(security, 0)
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+            return
+        }
+        if (!showXiaomiHelp(info.flags and ApplicationInfo.FLAG_SYSTEM != 0,
+                GateService.connected, configured, store.hasEnabled)) return
+        page.label("Keep Steady running", 17f).setPadding(0, dp(18), 0, dp(6))
+        page.label("MIUI and HyperOS can stop blocking when you clear recent apps.\n\n" +
+            "1. Allow Background autostart for Steady.\n" +
+            "2. Set Battery saver to No restrictions.\n" +
+            "3. In Security, go to ⚙ → Boost speed → Lock apps and turn on Steady. This is the background lock, not the password lock.", 14f, muted)
+        val launch = packageManager.getLaunchIntentForPackage(security) ?: return
+        page.label("Open Security", 15f, sage).apply {
+            tap {
+                try {
+                    startActivity(launch)
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(this@MainActivity, "Open Security from your launcher.", Toast.LENGTH_LONG).show()
+                } catch (_: SecurityException) {
+                    Toast.makeText(this@MainActivity, "Open Security from your launcher.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
     private fun render() {
         page.removeAllViews()
         val day = store.day(); val rules = store.rules; val limit = rules.limitFor(day)
@@ -89,10 +117,7 @@ class MainActivity : Activity() {
         } else if (!configured) {
             page.label("Accessibility lets Steady identify apps. It doesn’t read screen text. All data stays on this device.", 14f, muted)
         }
-        if (!connected && listOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND)
-                .any { it.lowercase(Locale.ROOT) in setOf("xiaomi", "redmi", "poco") }) {
-            page.label("Xiaomi: allow Background autostart and set Battery saver to No restrictions for Steady. After restarting, unlock your phone and check for the connected dot here.", 14f, muted)
-        }
+        if (!connected) xiaomiSetup(configured)
         if (!store.hasEnabled && android.os.Build.VERSION.SDK_INT >= 33) {
             page.label("If Android says “Controlled by Restricted Setting” after you tap Enable, open App info → ⋮ → Allow restricted settings. Only do this if you trust this installation. Then return here and tap Enable again.", 14f, muted)
             page.label("Open App info", 15f, sage).apply {

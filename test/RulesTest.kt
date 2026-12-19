@@ -4,6 +4,13 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 
 fun main() {
+    check(showXiaomiHelp(systemSecurity = true, connected = false, configured = false, hasEnabled = false))
+    check(showXiaomiHelp(systemSecurity = true, connected = false, configured = true, hasEnabled = true))
+    check(!showXiaomiHelp(systemSecurity = true, connected = true, configured = true, hasEnabled = true))
+    check(!showXiaomiHelp(systemSecurity = true, connected = false, configured = false, hasEnabled = true))
+    check(!showXiaomiHelp(systemSecurity = false, connected = false, configured = false, hasEnabled = false))
+    check(!showXiaomiHelp(systemSecurity = false, connected = false, configured = true, hasEnabled = true))
+    println("Xiaomi guidance tests passed: setup, recovery, connected, disabled and other systems")
     val uniform = DayOfWeek.values().associateWith { 2 }
     val rules = Rules(limits = uniform)
     check(rules.minutes == 5 && rules.delay == 10)

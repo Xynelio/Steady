@@ -31,7 +31,17 @@ The setup hint disappears once Accessibility has been enabled for the first time
 
 Open Steady from the launcher. Its dashboard is hidden from Recents because some phones stop the accessibility service when you dismiss its card. The dot means Steady’s service is connected. If **Reconnect** persists, tap it and switch Steady off and back on in Accessibility.
 
-Android normally reconnects the service after you restart and unlock the phone. On Xiaomi, Redmi and POCO phones, allow **Background autostart** and set Steady’s battery saver to **No restrictions**. Menu names vary. Check the dot after unlocking and try a selected app; these settings do not guarantee that HyperOS will keep the service running.
+Android normally reconnects the service after you restart and unlock the phone. Check the dot after unlocking and try a selected app.
+
+### MIUI and HyperOS: keep Steady running after Clear all
+
+When Xiaomi Security is installed as a system app, Steady shows these tips during first setup and again if Accessibility is enabled but disconnected. The phone brand alone doesn’t trigger them.
+
+1. Allow **Background autostart** for Steady.
+2. Set Steady’s **Battery saver** to **No restrictions**.
+3. Tap **Open Security** or launch Xiaomi’s Security app. Go to **⚙ Settings → Boost speed → Lock apps** and turn on **Steady**. This protects background apps from cleanup; it’s not the password-based App lock. Menu names vary.
+
+If blocking has already stopped, tap **Reconnect** and switch Steady off and back on. Test by clearing recent apps and opening a selected app without an active session.
 
 ## How counting works
 

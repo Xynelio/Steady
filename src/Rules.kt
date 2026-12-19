@@ -3,6 +3,9 @@ package io.github.xynelio.steady
 import java.time.DayOfWeek
 import java.time.LocalDate
 
+fun showXiaomiHelp(systemSecurity: Boolean, connected: Boolean, configured: Boolean, hasEnabled: Boolean) =
+    systemSecurity && !connected && (!hasEnabled || configured)
+
 data class Rules(val delay: Int = 10, val minutes: Int = 5,
                  val limits: Map<DayOfWeek, Int> = DayOfWeek.values().associateWith { 10 },
                  val strict: Boolean = false) {
