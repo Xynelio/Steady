@@ -1,0 +1,12 @@
+<resources>
+    <color name="launcher_background">#0A0A0A</color>
+    <style name="Steady" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0A0A0A</item>
+        <item name="android:colorAccent">#E8E8E4</item>
+        <item name="android:alertDialogTheme">@style/Editor</item>
+    </style>
+    <style name="Editor" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#E8E8E4</item>
+        <item name="android:colorBackgroundFloating">#181818</item>
+    </style>
+</resources>

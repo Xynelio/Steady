@@ -1,0 +1,1 @@
+First public beta: a circular pause timer, timed sessions, weekday limits and a shared daily streak. Android 11 or newer.

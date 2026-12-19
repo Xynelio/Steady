@@ -1,0 +1,156 @@
+package io.github.xynelio.steady
+
+import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.*
+import android.graphics.PixelFormat
+import android.os.*
+import android.view.*
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
+import android.widget.*
+
+class GateService : AccessibilityService() {
+    private val store by lazy { Store(this) }
+    private val wm by lazy { getSystemService(WindowManager::class.java) }
+    private val handler = Handler(Looper.getMainLooper())
+    private var overlay: View? = null
+    private var gated: String? = null
+    private var active: String? = null
+    private val check = Runnable { evaluate() }
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> clear()
+                Intent.ACTION_DATE_CHANGED -> refreshPrompt?.invoke()
+                else -> schedule()
+            }
+        }
+    }
+    private var refreshPrompt: (() -> Unit)? = null
+    private var registered = false
+    override fun onServiceConnected() {
+        if (!registered) {
+            registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_DATE_CHANGED)
+            })
+            registered = true
+        }
+        schedule()
+    }
+    private fun schedule() {
+        handler.removeCallbacks(check)
+        handler.postDelayed(check, 90)
+    }
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        if (active != null || pkg in store.apps) schedule()
+    }
+    private fun foreground(): String? {
+        if (!getSystemService(PowerManager::class.java).isInteractive ||
+            getSystemService(KeyguardManager::class.java).isKeyguardLocked) return null
+        val apps = windows.filter { it.type == TYPE_APPLICATION }
+        return (apps.firstOrNull { it.isFocused } ?: apps.firstOrNull())?.root?.packageName?.toString()
+    }
+    private fun evaluate(retry: Boolean = true) {
+        val pkg = foreground()
+        if (pkg == null && retry) {
+            handler.postDelayed({ evaluate(false) }, 200); return
+        }
+        if (pkg == null || pkg !in store.apps) { clear(); return }
+        if (active != pkg) { clear(); active = pkg }
+        val left = Store.sessions.remaining(pkg, SystemClock.elapsedRealtime())
+        if (left > 0) {
+            handler.removeCallbacks(check); handler.postDelayed(check, left)
+        } else if (gated != pkg) show(pkg)
+    }
+    private fun show(pkg: String) {
+        val rules = store.rules
+        val title = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+        val panel = column().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(24), dp(20), dp(24))
+        }
+        val view = ScrollView(this).apply {
+            isFillViewport = true; addView(panel); setBackgroundColor(ink)
+            isVerticalScrollBarEnabled = false
+        }
+        fun gap(weight: Float) = panel.addView(Space(this), LinearLayout.LayoutParams(1, 0, weight))
+        gap(1f)
+        panel.label(title, 23f).apply {
+            gravity = Gravity.CENTER; letterSpacing = .025f; setPadding(0, 0, 0, dp(12))
+        }
+        val allow = Dial(this, rules.minutes)
+        panel.addView(allow, -2, -2)
+        val meter = BudgetMeter(this)
+        panel.addView(meter, LinearLayout.LayoutParams(-1, dp(16)).apply { topMargin = dp(10) })
+        val status = panel.label("", 15f, muted).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(9), 0, 0)
+        }
+        val warning = panel.label("", 18f, sage).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(18), 0, 0); minHeight = dp(52)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val duration = rules.delay * 1000L
+        val until = SystemClock.elapsedRealtime() + duration
+        fun updateDay(): Day {
+            val day = store.day()
+            val limit = rules.limitFor(day)
+            status.text = "${day.opens} of $limit ${if (limit == 1) "open" else "opens"} today"
+            meter.update(day.opens, limit, rules.wouldBreak(day) || day.broken)
+            warning.text = when {
+                day.broken -> "Streak ended today"
+                rules.wouldBreak(day) && day.streak > 0 -> "End your ${day.streak}-day streak?"
+                rules.wouldBreak(day) -> "Go over today’s limit?"
+                else -> ""
+            }
+            return day
+        }
+        var displayed = updateDay()
+        allow.setOnClickListener action@{
+            if (overlay !== view || SystemClock.elapsedRealtime() < until) return@action
+            if (foreground() != pkg || pkg !in store.apps || rules != store.rules) {
+                clear(); schedule(); return@action
+            }
+            val day = updateDay()
+            if (rules.wouldBreak(day) && !rules.wouldBreak(displayed)) {
+                displayed = day; return@action
+            }
+            store.record(Store.sessions.confirm(pkg, SystemClock.elapsedRealtime(), day, rules))
+            clear(); active = pkg; schedule()
+        }
+        panel.label("close", 16f).apply {
+            gravity = Gravity.CENTER
+            pill { if (this@GateService.overlay === view) { performGlobalAction(GLOBAL_ACTION_HOME); clear(); schedule() } }
+        }
+        gap(1.15f)
+        fun tick() {
+            if (overlay !== view) return
+            val left = until - SystemClock.elapsedRealtime()
+            allow.update(left, duration)
+            if (left > 0) handler.postDelayed({ tick() }, minOf((duration / 850).coerceIn(33L, 100L), left, (left - 1) % 1000 + 1))
+            else displayed = updateDay()
+        }
+        val params = WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.OPAQUE)
+        wm.addView(view, params)
+        overlay = view; gated = pkg
+        refreshPrompt = { displayed = updateDay() }
+        tick()
+    }
+    private fun clear() {
+        handler.removeCallbacksAndMessages(null)
+        overlay?.let { wm.removeView(it) }
+        refreshPrompt = null
+        overlay = null; gated = null; active = null
+    }
+    override fun onInterrupt() = clear()
+    override fun onUnbind(intent: Intent?): Boolean { clear(); return super.onUnbind(intent) }
+    override fun onDestroy() {
+        clear()
+        if (registered) unregisterReceiver(screen)
+        super.onDestroy()
+    }
+}

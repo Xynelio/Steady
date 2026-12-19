@@ -1,0 +1,1 @@
+<resources><string name="description">Steady checks the active app package when windows change and shows a timed pause over selected apps. Android grants screen access. Steady does not read text or send data anywhere.</string></resources>
