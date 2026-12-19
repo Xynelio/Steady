@@ -27,6 +27,12 @@ Android 13 and later may restrict Accessibility for APKs installed from a browse
 
 The setup hint disappears once Accessibility has been enabled for the first time.
 
+### Keeping blocking active
+
+Open Steady from the launcher. Its dashboard is hidden from Recents because some phones stop the accessibility service when you dismiss its card. The dot means Steady’s service is connected. If **Reconnect** persists, tap it and switch Steady off and back on in Accessibility.
+
+Android normally reconnects the service after you restart and unlock the phone. On Xiaomi, Redmi and POCO phones, allow **Background autostart** and set Steady’s battery saver to **No restrictions**. Menu names vary. Check the dot after unlocking and try a selected app; these settings do not guarantee that HyperOS will keep the service running.
+
 ## How counting works
 
 - Defaults: a 10-second pause, 5-minute sessions and 10 opens per day. All selected apps share today's budget. Each app has its own session; returning before expiry is free.

@@ -9,7 +9,6 @@ import android.provider.Settings
 import android.text.*
 import android.view.*
 import android.view.ViewGroup.LayoutParams.*
-import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.EditorInfo
 import android.widget.*
 import java.time.*
@@ -24,6 +23,10 @@ class MainActivity : Activity() {
     }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        // Also hide tasks created before the upgrade, which retain their old intent flags.
+        getSystemService(ActivityManager::class.java).appTasks.forEach { task ->
+            runCatching { task.setExcludeFromRecents(true) }
+        }
         page = column().apply { setPadding(dp(24), dp(12), dp(24), dp(36)) }
         setContentView(ScrollView(this).apply {
             setBackgroundColor(ink); addView(page)
@@ -34,9 +37,16 @@ class MainActivity : Activity() {
         })
     }
     override fun onResume() {
-        super.onResume(); registerReceiver(midnight, IntentFilter(Intent.ACTION_DATE_CHANGED)); render()
+        super.onResume()
+        registerReceiver(midnight, IntentFilter(Intent.ACTION_DATE_CHANGED))
+        GateService.onConnectionChanged = ::render
+        render()
     }
-    override fun onPause() { unregisterReceiver(midnight); super.onPause() }
+    override fun onPause() {
+        GateService.onConnectionChanged = null
+        unregisterReceiver(midnight)
+        super.onPause()
+    }
     private fun row() = LinearLayout(this).also { page.addView(it, MATCH_PARENT, WRAP_CONTENT) }
     private fun View.share() { layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f) }
     private fun section(name: String) {
@@ -55,19 +65,34 @@ class MainActivity : Activity() {
     private fun render() {
         page.removeAllViews()
         val day = store.day(); val rules = store.rules; val limit = rules.limitFor(day)
-        val enabled = getSystemService(AccessibilityManager::class.java).getEnabledAccessibilityServiceList(-1)
-            .any { it.resolveInfo.serviceInfo.packageName == packageName }
+        val connected = GateService.connected
+        val service = ComponentName(this, GateService::class.java)
+        val configured = connected || Settings.Secure.getString(contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().split(':')
+            .any { ComponentName.unflattenFromString(it) == service }
         row().apply {
             gravity = Gravity.CENTER_VERTICAL
             label("Steady", 27f).share()
-            label(if (enabled) "●" else "Enable", 15f, if (enabled) paper else amber).apply {
+            label(if (connected) "●" else if (configured) "Reconnect" else "Enable", 15f, if (connected) paper else amber).apply {
                 layoutParams.width = WRAP_CONTENT; minWidth = dp(48); gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                contentDescription = if (enabled) "Steady enabled. Accessibility settings" else "Enable Steady in Accessibility"
+                contentDescription = when {
+                    connected -> "Steady connected. Accessibility settings"
+                    configured -> "Reconnect Steady in Accessibility"
+                    else -> "Enable Steady in Accessibility"
+                }
                 tap { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             }
         }
-        if (!enabled) page.label("Accessibility lets Steady identify apps. It doesn’t read screen text. All data stays on this device.", 14f, muted)
-        if (enabled) store.markEnabled()
+        if (configured) store.markEnabled()
+        if (!connected && configured) {
+            page.label("Blocking is paused. Accessibility is enabled but Steady isn’t connected. If this persists, tap Reconnect and switch Steady off and back on.", 14f, amber)
+        } else if (!configured) {
+            page.label("Accessibility lets Steady identify apps. It doesn’t read screen text. All data stays on this device.", 14f, muted)
+        }
+        if (!connected && listOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND)
+                .any { it.lowercase(Locale.ROOT) in setOf("xiaomi", "redmi", "poco") }) {
+            page.label("Xiaomi: allow Background autostart and set Battery saver to No restrictions for Steady. After restarting, unlock your phone and check for the connected dot here.", 14f, muted)
+        }
         if (!store.hasEnabled && android.os.Build.VERSION.SDK_INT >= 33) {
             page.label("If Android says “Controlled by Restricted Setting” after you tap Enable, open App info → ⋮ → Allow restricted settings. Only do this if you trust this installation. Then return here and tap Enable again.", 14f, muted)
             page.label("Open App info", 15f, sage).apply {

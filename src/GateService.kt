@@ -11,6 +11,17 @@ import android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
 import android.widget.*
 
 class GateService : AccessibilityService() {
+    // Service and dashboard share a process and the main thread. Never persist liveness.
+    companion object {
+        var connected = false
+            private set
+        var onConnectionChanged: (() -> Unit)? = null
+        private fun connection(value: Boolean) {
+            if (connected == value) return
+            connected = value
+            onConnectionChanged?.invoke()
+        }
+    }
     private val store by lazy { Store(this) }
     private val wm by lazy { getSystemService(WindowManager::class.java) }
     private val handler = Handler(Looper.getMainLooper())
@@ -38,6 +49,7 @@ class GateService : AccessibilityService() {
             })
             registered = true
         }
+        connection(true)
         schedule()
     }
     private fun schedule() {
@@ -156,8 +168,9 @@ class GateService : AccessibilityService() {
         overlay = null; gated = null; active = null
     }
     override fun onInterrupt() = clear()
-    override fun onUnbind(intent: Intent?): Boolean { clear(); return super.onUnbind(intent) }
+    override fun onUnbind(intent: Intent?): Boolean { connection(false); clear(); return super.onUnbind(intent) }
     override fun onDestroy() {
+        connection(false)
         clear()
         if (registered) unregisterReceiver(screen)
         super.onDestroy()
