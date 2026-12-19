@@ -1,0 +1,2 @@
+Turn on “Block at daily limit” to stop new sessions until midnight. Active sessions can finish. The default still lets you go over your limit.
+First-time setup now explains Android’s restricted settings and links directly to App info.

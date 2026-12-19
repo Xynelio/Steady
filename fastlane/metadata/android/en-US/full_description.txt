@@ -3,7 +3,7 @@ Take a moment before opening selected apps. Wait for the ring to fill, then choo
 • Adjust the pause and session duration.
 • Share an opening budget across apps, with a different limit for each day.
 • Return to an active session without using another open.
-• Keep a streak without a hard lockout.
+• Choose whether extra opens end your streak or are blocked until midnight.
 
 Steady needs Android Accessibility to identify the foreground app and show a pause screen. It checks app identifiers, not screen text. Settings and counts stay on your device. No account, ads, trackers or Internet permission.
 

@@ -67,6 +67,13 @@ class MainActivity : Activity() {
             }
         }
         if (!enabled) page.label("Accessibility lets Steady identify apps. It doesn’t read screen text. All data stays on this device.", 14f, muted)
+        if (enabled) store.markEnabled()
+        if (!store.hasEnabled && android.os.Build.VERSION.SDK_INT >= 33) {
+            page.label("If Android says “Controlled by Restricted Setting” after you tap Enable, open App info → ⋮ → Allow restricted settings. Only do this if you trust this installation. Then return here and tap Enable again.", 14f, muted)
+            page.label("Open App info", 15f, sage).apply {
+                tap { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))) }
+            }
+        }
         val stats = row().apply { setPadding(0, dp(30), 0, dp(20)) }
         fun stat(value: String, caption: String, color: Int) {
             val box = column(); stats.addView(box); box.share()
@@ -113,6 +120,14 @@ class MainActivity : Activity() {
                 }
             }
         }
+        page.addView(Switch(this).apply {
+            text = "Block at daily limit"
+            setTextColor(paper); textSize = 16f; minHeight = dp(52)
+            isChecked = rules.strict
+            setOnCheckedChangeListener { _, checked -> save(store.rules.copy(strict = checked)) }
+        }, MATCH_PARENT, WRAP_CONTENT)
+        page.label(if (rules.strict) "Active sessions can finish. No new sessions until midnight."
+            else "Extra opens are allowed but end your streak.", 14f, muted)
         section("RESTRICTED APPS")
         store.apps.map { it to appTitle(it) }.sortedBy { it.second.lowercase() }.forEach { (pkg, name) ->
             entry(name, "›") {

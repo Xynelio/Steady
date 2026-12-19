@@ -14,14 +14,26 @@ A moment before you open. Steady adds a short pause before selected Android apps
 
 1. On Android 11 or later, download the `.apk` under **Assets** from the release link above. Open it to install. If prompted, allow installs from that source only if you trust it. You can turn that permission back off afterward.
 2. Launch Steady and choose **Add apps**. Selections save immediately. Tap a session value or a day to edit it. Monday and Saturday have shortcuts to copy the limit to weekdays or the weekend.
-3. Read [what the accessibility service can access](PRIVACY.md). Tap **Enable** and turn on Steady in Android Accessibility. Some Android versions restrict accessibility for sideloaded apps. Review [Android’s guidance](https://support.google.com/android/answer/12623953) before deciding whether to allow it. Disable the service at any time to stop the pauses.
+3. Read [what the accessibility service can access](PRIVACY.md). Tap **Enable** and turn on Steady in Android Accessibility. Disable the service at any time to stop the pauses.
 4. Open a selected app. Tap **close** to return home for free, or wait for the ring to fill and tap **Open**. Leaving the countdown running never spends an open.
+
+### First setup: “Controlled by Restricted Setting”
+
+Android 13 and later may restrict Accessibility for APKs installed from a browser or file manager. If you see this message, only proceed if you trust the APK and its source. [Android explains the risks here](https://support.google.com/android/answer/12623953).
+
+1. Return to Steady and tap **Open App info**, or go to **Settings → Apps → Steady**.
+2. Tap **⋮ → Allow restricted settings** and authenticate if prompted.
+3. Return to Steady, tap **Enable** again and turn on Steady in Accessibility.
+
+The setup hint disappears once Accessibility has been enabled for the first time.
 
 ## How counting works
 
 - Defaults: a 10-second pause, 5-minute sessions and 10 opens per day. All selected apps share today's budget. Each app has its own session; returning before expiry is free.
 - Sessions use elapsed time, not screen time. Rebooting or restarting Steady ends sessions but preserves saved settings and counts.
-- The first confirmed extra open breaks your streak, not your access. The count resets at local midnight. Completed days with zero opens count toward the streak. Changing today's limit cannot undo a broken streak.
+- By default, the first confirmed extra open breaks your streak, not your access.
+- Turn on **Daily limits → Block at daily limit** to prevent new sessions across all selected apps once the shared limit is reached. Active sessions can finish. At the limit, the pause screen offers only **close**. You can still change this setting in Steady.
+- The count resets at local midnight. Completed days with zero opens count toward the streak. Changing today's limit cannot undo a broken streak.
 - This is a voluntary pause, not parental control. An app may be visible briefly or play audio under the overlay. Multi-window behavior and background service reliability can vary by device. The streak doesn't detect clock changes or days with the service disabled.
 
 ## Updates and verification

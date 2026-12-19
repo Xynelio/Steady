@@ -4,12 +4,14 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 
 data class Rules(val delay: Int = 10, val minutes: Int = 5,
-                 val limits: Map<DayOfWeek, Int> = DayOfWeek.values().associateWith { 10 }) {
+                 val limits: Map<DayOfWeek, Int> = DayOfWeek.values().associateWith { 10 },
+                 val strict: Boolean = false) {
     init {
         require(delay in 1..300 && minutes in 1..180)
         require(DayOfWeek.values().all { limits[it] in 1..999 })
     }
     fun limitFor(day: Day) = limits.getValue(LocalDate.ofEpochDay(day.date).dayOfWeek)
+    fun blocksNewSession(day: Day) = strict && day.opens >= limitFor(day)
     fun wouldBreak(day: Day) = day.wouldBreak(limitFor(day))
 }
 
@@ -30,7 +32,7 @@ class Sessions {
     private val ends = mutableMapOf<String, Long>()
     fun remaining(app: String, now: Long) = ((ends[app] ?: 0L) - now).coerceAtLeast(0)
     fun confirm(app: String, now: Long, day: Day, rules: Rules): Day {
-        if (remaining(app, now) > 0) return day
+        if (remaining(app, now) > 0 || rules.blocksNewSession(day)) return day
         ends[app] = now + rules.minutes * 60_000L
         return day.confirm(rules.limitFor(day))
     }

@@ -30,6 +30,7 @@ class GateService : AccessibilityService() {
     private var refreshPrompt: (() -> Unit)? = null
     private var registered = false
     override fun onServiceConnected() {
+        store.markEnabled()
         if (!registered) {
             registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
                 addAction(Intent.ACTION_USER_PRESENT)
@@ -98,9 +99,11 @@ class GateService : AccessibilityService() {
         fun updateDay(): Day {
             val day = store.day()
             val limit = rules.limitFor(day)
+            allow.visibility = if (rules.blocksNewSession(day)) View.GONE else View.VISIBLE
             status.text = "${day.opens} of $limit ${if (limit == 1) "open" else "opens"} today"
             meter.update(day.opens, limit, rules.wouldBreak(day) || day.broken)
             warning.text = when {
+                rules.blocksNewSession(day) -> "Daily limit reached\nNew sessions start at midnight"
                 day.broken -> "Streak ended today"
                 rules.wouldBreak(day) && day.streak > 0 -> "End your ${day.streak}-day streak?"
                 rules.wouldBreak(day) -> "Go over today’s limit?"
@@ -115,6 +118,7 @@ class GateService : AccessibilityService() {
                 clear(); schedule(); return@action
             }
             val day = updateDay()
+            if (rules.blocksNewSession(day)) return@action
             if (rules.wouldBreak(day) && !rules.wouldBreak(displayed)) {
                 displayed = day; return@action
             }
@@ -137,8 +141,13 @@ class GateService : AccessibilityService() {
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.OPAQUE)
         wm.addView(view, params)
         overlay = view; gated = pkg
-        refreshPrompt = { displayed = updateDay() }
-        tick()
+        refreshPrompt = {
+            if (rules.blocksNewSession(displayed)) {
+                // Start a fresh countdown when the new day's budget becomes available.
+                clear(); evaluate()
+            } else displayed = updateDay()
+        }
+        if (!rules.blocksNewSession(displayed)) tick()
     }
     private fun clear() {
         handler.removeCallbacksAndMessages(null)
