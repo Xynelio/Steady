@@ -26,13 +26,13 @@ class GateService : AccessibilityService() {
     private val wm by lazy { getSystemService(WindowManager::class.java) }
     private val handler = Handler(Looper.getMainLooper())
     private var overlay: View? = null
-    private var gated: String? = null
+    private var waitUntil: Long? = null
     private var active: String? = null
     private val check = Runnable { evaluate() }
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> clear()
+                Intent.ACTION_SCREEN_OFF -> hideOverlay()
                 Intent.ACTION_DATE_CHANGED -> refreshPrompt?.invoke()
                 else -> schedule()
             }
@@ -61,13 +61,14 @@ class GateService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         if (active != null || pkg in store.apps) schedule()
     }
+    private fun screenLocked() = !getSystemService(PowerManager::class.java).isInteractive ||
+        getSystemService(KeyguardManager::class.java).isKeyguardLocked
     private fun foreground(): String? {
-        if (!getSystemService(PowerManager::class.java).isInteractive ||
-            getSystemService(KeyguardManager::class.java).isKeyguardLocked) return null
         val apps = windows.filter { it.type == TYPE_APPLICATION }
         return (apps.firstOrNull { it.isFocused } ?: apps.firstOrNull())?.root?.packageName?.toString()
     }
     private fun evaluate(retry: Boolean = true) {
+        if (screenLocked()) { hideOverlay(); return }
         val pkg = foreground()
         if (pkg == null && retry) {
             handler.postDelayed({ evaluate(false) }, 200); return
@@ -77,7 +78,7 @@ class GateService : AccessibilityService() {
         val left = Store.sessions.remaining(pkg, SystemClock.elapsedRealtime())
         if (left > 0) {
             handler.removeCallbacks(check); handler.postDelayed(check, left)
-        } else if (gated != pkg) show(pkg)
+        } else if (overlay == null) show(pkg)
     }
     private fun show(pkg: String) {
         val rules = store.rules
@@ -89,6 +90,10 @@ class GateService : AccessibilityService() {
         val view = ScrollView(this).apply {
             isFillViewport = true; addView(panel); setBackgroundColor(ink)
             isVerticalScrollBarEnabled = false
+            setOnApplyWindowInsetsListener { view, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom); insets
+            }
         }
         fun gap(weight: Float) = panel.addView(Space(this), LinearLayout.LayoutParams(1, 0, weight))
         gap(1f)
@@ -107,7 +112,7 @@ class GateService : AccessibilityService() {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         val duration = rules.delay * 1000L
-        val until = SystemClock.elapsedRealtime() + duration
+        val until = waitUntil ?: (SystemClock.elapsedRealtime() + duration)
         fun updateDay(): Day {
             val day = store.day()
             val limit = rules.limitFor(day)
@@ -126,6 +131,7 @@ class GateService : AccessibilityService() {
         var displayed = updateDay()
         allow.setOnClickListener action@{
             if (overlay !== view || SystemClock.elapsedRealtime() < until) return@action
+            if (screenLocked()) { hideOverlay(); return@action }
             if (foreground() != pkg || pkg !in store.apps || rules != store.rules) {
                 clear(); schedule(); return@action
             }
@@ -150,9 +156,13 @@ class GateService : AccessibilityService() {
             else displayed = updateDay()
         }
         val params = WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.OPAQUE)
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.OPAQUE).apply {
+            setFitInsetsTypes(0)
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
         wm.addView(view, params)
-        overlay = view; gated = pkg
+        overlay = view
+        waitUntil = until.takeUnless { rules.blocksNewSession(displayed) }
         refreshPrompt = {
             if (rules.blocksNewSession(displayed)) {
                 // Start a fresh countdown when the new day's budget becomes available.
@@ -162,10 +172,14 @@ class GateService : AccessibilityService() {
         if (!rules.blocksNewSession(displayed)) tick()
     }
     private fun clear() {
+        hideOverlay()
+        active = null; waitUntil = null
+    }
+    private fun hideOverlay() {
         handler.removeCallbacksAndMessages(null)
         overlay?.let { wm.removeView(it) }
         refreshPrompt = null
-        overlay = null; gated = null; active = null
+        overlay = null
     }
     override fun onInterrupt() = clear()
     override fun onUnbind(intent: Intent?): Boolean { connection(false); clear(); return super.onUnbind(intent) }
